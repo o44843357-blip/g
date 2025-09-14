@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>$QTRX Matrix Shooter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #000;
+      margin: 0;
+      overflow: hidden;
+      font-family: monospace, monospace;
+    }
+    #matrixCanvas, #gameCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    .chart-container {
+      position: relative;
+      z-index: 2;
+      background-color: rgba(30, 41, 59, 0.6);
+      backdrop-filter: blur(8px);
+    }
+    #pieChart { background-color: transparent; }
+
+    /* Highscore card styles */
+    .scanlines::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 255, 70, 0.08) 0px,
+        rgba(0, 255, 70, 0.08) 1px,
+        transparent 2px,
+        transparent 4px
+      );
+      pointer-events: none;
+    }
+    @keyframes glitch {
+      0% { text-shadow: 2px 0 red, -2px 0 blue; transform: translate(0); }
+      20% { text-shadow: -2px 0 lime, 2px 0 cyan; transform: translate(-1px, 1px); }
+      40% { text-shadow: 2px 0 magenta, -2px 0 yellow; transform: translate(1px, -1px); }
+      60% { text-shadow: -1px 0 cyan, 1px 0 red; transform: translate(0, 1px); }
+      80% { text-shadow: 1px 0 blue, -1px 0 lime; transform: translate(1px, 0); }
+      100% { text-shadow: 2px 0 red, -2px 0 blue; transform: translate(0); }
+    }
+    .glitch-text { animation: glitch 1.5s infinite; display: inline-block; }
+  </style>
+</head>
+<body class="bg-black text-gray-100 flex items-center justify-center min-h-screen p-4">
+
+  <!-- Matrix rain -->
+  <canvas id="matrixCanvas"></canvas>
+
+  <!-- Game canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Chart -->
+  <div class="chart-container p-6 rounded-3xl shadow-2xl w-full max-w-xl mx-auto border border-gray-700 z-10">
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-center mb-6 text-transparent bg-clip-text bg-gradient-to-r from-teal-400 to-blue-500">
+      $QTRX Tokenomics
+    </h1>
+    <div class="relative w-full h-80">
+      <canvas id="pieChart" class="w-full h-full"></canvas>
+      <div id="tooltip" class="absolute hidden px-3 py-1 bg-gray-800 text-xs rounded-lg whitespace-nowrap opacity-90 transition-opacity duration-300"></div>
+    </div>
+  </div>
+
+  <!-- Game Over Highscore Card -->
+  <div id="highScoreCard" class="hidden fixed inset-0 flex items-center justify-center z-50">
+    <div class="relative scanlines bg-black bg-opacity-80 border border-teal-400 rounded-2xl p-8 max-w-md w-full text-center shadow-2xl">
+      <pre class="text-green-400 text-xs sm:text-sm whitespace-pre-wrap leading-tight font-mono glitch-text">
+ ██████╗  █████╗ ███╗   ███╗███████╗     ██████╗ ██╗   ██╗███████╗██████╗ 
+██╔══██╗██╔══██╗████╗ ████║██╔════╝    ██╔═══██╗██║   ██║██╔════╝██╔══██╗
+██████╔╝███████║██╔████╔██║█████╗      ██║   ██║██║   ██║█████╗  ██████╔╝
+██╔═══╝ ██╔══██║██║╚██╔╝██║██╔══╝      ██║▄▄ ██║██║   ██║██╔══╝  ██╔══██╗
+██║     ██║  ██║██║ ╚═╝ ██║███████╗    ╚██████╔╝╚██████╔╝███████╗██║  ██║
+╚═╝     ╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝     ╚══▀▀═╝  ╚═════╝ ╚══════╝╚═╝  ╚═╝
+      </pre>
+      <p id="finalScore" class="mt-4 text-lg text-teal-400"></p>
+      <button onclick="restartGame()" class="mt-6 px-6 py-2 bg-teal-500 text-black font-bold rounded-lg hover:bg-teal-400">Restart</button>
+    </div>
+  </div>
+
+  <script>
+    /* ---------------- MATRIX RAIN ---------------- */
+    const matrixCanvas = document.getElementById('matrixCanvas');
+    const matrixCtx = matrixCanvas.getContext('2d');
+    let streams = [];
+    const fontSize = 16;
+    let columns;
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890@#$%&*';
+
+    function resizeMatrix() {
+      matrixCanvas.width = window.innerWidth;
+      matrixCanvas.height = window.innerHeight;
+      columns = matrixCanvas.width / fontSize;
+      streams = Array(Math.floor(columns)).fill(1);
+    }
+    function drawMatrix() {
+      matrixCtx.fillStyle = 'rgba(0,0,0,0.05)';
+      matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+      matrixCtx.fillStyle = '#0f0';
+      matrixCtx.font = fontSize + 'px monospace';
+      streams.forEach((y, i) => {
+        const text = chars[Math.floor(Math.random() * chars.length)];
+        matrixCtx.fillText(text, i * fontSize, y * fontSize);
+        if (y * fontSize > matrixCanvas.height && Math.random() > 0.975) streams[i] = 0;
+        streams[i]++;
+      });
+    }
+    window.addEventListener('resize', resizeMatrix);
+    resizeMatrix();
+    setInterval(drawMatrix, 50);
+
+    /* ---------------- PIE CHART ---------------- */
+    const pieCanvas = document.getElementById('pieChart');
+    const pieCtx = pieCanvas.getContext('2d');
+    const tooltip = document.getElementById('tooltip');
+    const data = [
+      { name: "Presale Investors", value: 20, color: "#00BFA5" },
+      { name: "Liquidity Pool", value: 5, color: "#2ECC71" },
+      { name: "Airdrop", value: 30, color: "#66CDAA" },
+      { name: "Team", value: 10, color: "#3CB371" },
+      { name: "Marketing", value: 20, color: "#00CED1" },
+      { name: "Ecosystem Partners", value: 15, color: "#50C878" }
+    ];
+    const total = data.reduce((s, d) => s + d.value, 0);
+
+    function drawPie() {
+      const w = pieCanvas.width = pieCanvas.offsetWidth;
+      const h = pieCanvas.height = pieCanvas.offsetHeight;
+      const cx = w/2, cy = h/2, r = Math.min(cx, cy) * 0.7;
+      let angle = 0;
+      pieCtx.clearRect(0,0,w,h);
+      data.forEach(d => {
+        const slice = (d.value/total) * 2*Math.PI;
+        pieCtx.beginPath();
+        pieCtx.moveTo(cx, cy);
+        pieCtx.arc(cx, cy, r, angle, angle+slice);
+        pieCtx.closePath();
+        pieCtx.fillStyle = d.color;
+        pieCtx.fill();
+        pieCtx.strokeStyle = 'rgba(255,255,255,0.2)';
+        pieCtx.stroke();
+        angle += slice;
+      });
+    }
+    window.addEventListener('resize', drawPie);
+    drawPie();
+
+    pieCanvas.addEventListener('mousemove', e => {
+      const rect = pieCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const cx = pieCanvas.width/2, cy = pieCanvas.height/2;
+      const dx = x - cx, dy = y - cy;
+      const dist = Math.sqrt(dx*dx+dy*dy);
+      const angle = (Math.atan2(dy, dx) + 2*Math.PI) % (2*Math.PI);
+      const r = Math.min(cx, cy) * 0.7;
+      if (dist > r) { tooltip.classList.add('hidden'); return; }
+      let current = 0;
+      for (let d of data) {
+        const slice = (d.value/total) * 2*Math.PI;
+        if (angle >= current && angle < current+slice) {
+          tooltip.style.left = e.clientX+10+"px";
+          tooltip.style.top = e.clientY+10+"px";
+          tooltip.textContent = `${d.name}: ${d.value}%`;
+          tooltip.classList.remove('hidden');
+          return;
+        }
+        current += slice;
+      }
+      tooltip.classList.add('hidden');
+    });
+
+    /* ---------------- MATRIX SHOOTER ---------------- */
+    const gameCanvas = document.getElementById("gameCanvas");
+    const gtx = gameCanvas.getContext("2d");
+    let player, bullets, enemies, score, gameLoop, isGameOver;
+
+    function resizeGame() {
+      gameCanvas.width = window.innerWidth;
+      gameCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeGame);
+    resizeGame();
+
+    function startGame() {
+      player = { x: gameCanvas.width/2, y: gameCanvas.height-60, w: 40, h: 20, speed: 8 };
+      bullets = [];
+      enemies = [];
+      score = 0;
+      isGameOver = false;
+      if (gameLoop) cancelAnimationFrame(gameLoop);
+      spawnEnemies();
+      loop();
+    }
+    function spawnEnemies() {
+      setInterval(() => {
+        if (!isGameOver) {
+          enemies.push({ x: Math.random()*gameCanvas.width, y: -20, size: 20, speed: 2+Math.random()*2 });
+        }
+      }, 700);
+    }
+    function loop() {
+      gtx.clearRect(0,0,gameCanvas.width,gameCanvas.height);
+      // Player
+      gtx.fillStyle = "cyan";
+      gtx.fillRect(player.x, player.y, player.w, player.h);
+      // Bullets
+      gtx.fillStyle = "lime";
+      bullets.forEach((b,i) => {
+        b.y -= 6;
+        gtx.fillRect(b.x, b.y, 4, 10);
+        if (b.y < 0) bullets.splice(i,1);
+      });
+      // Enemies
+      gtx.fillStyle = "red";
+      enemies.forEach((en,eIdx) => {
+        en.y += en.speed;
+        gtx.fillText("▓", en.x, en.y);
+        if (en.y > gameCanvas.height) gameOver();
+        bullets.forEach((b,bIdx) => {
+          if (b.x < en.x+en.size && b.x+4 > en.x &&
+              b.y < en.y+en.size && b.y+10 > en.y) {
+            enemies.splice(eIdx,1);
+            bullets.splice(bIdx,1);
+            score++;
+          }
+        });
+      });
+      // Score
+      gtx.fillStyle = "white";
+      gtx.fillText("Score: "+score, 20, 30);
+      if (!isGameOver) gameLoop = requestAnimationFrame(loop);
+    }
+    function gameOver() {
+      isGameOver = true;
+      cancelAnimationFrame(gameLoop);
+      document.getElementById("finalScore").textContent = "Final Score: "+score;
+      document.getElementById("highScoreCard").classList.remove("hidden");
+    }
+    function restartGame() {
+      document.getElementById("highScoreCard").classList.add("hidden");
+      startGame();
+    }
+    document.addEventListener("keydown", e => {
+      if (isGameOver) return;
+      if (e.key === "ArrowLeft") player.x -= player.speed;
+      if (e.key === "ArrowRight") player.x += player.speed;
+      if (e.key === " ") bullets.push({ x: player.x+player.w/2-2, y: player.y });
+    });
+
+    startGame();
+  </script>
+</body>
+</html>
